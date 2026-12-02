@@ -52,7 +52,26 @@ function updateStats() {
   statPending.textContent = pending;
   statCompleted.textContent = completed;
 }
+function applyCompletedStyles(li, textEl, isCompleted) {
+  li.classList.toggle("bg-slate-100", isCompleted);
+  textEl.classList.toggle("line-through", isCompleted);
+  textEl.classList.toggle("text-slate-400", isCompleted);
+  textEl.classList.toggle("text-slate-800", !isCompleted);
+}
+function updateFilterButtonsUI() {
+  filterButtons.forEach((btn) => {
+    const isActive = btn.dataset.filter === currentFilter;
+    btn.setAttribute("aria-pressed", String(isActive));
 
+    btn.classList.remove("bg-slate-100", "bg-white", "bg-blue-600", "text-white", "text-slate-700", "text-slate-800", "border-blue-600", "border-slate-300");
+
+    if (isActive) {
+      btn.classList.add("bg-blue-600", "text-white", "border-blue-600");
+    } else {
+      btn.classList.add("bg-white", "text-slate-700", "border-slate-300");
+    }
+  });
+}
 function render() {
   taskList.innerHTML = "";
   const visibleTasks = getFilteredTasks();
@@ -66,17 +85,23 @@ function render() {
     const deleteBtn = clone.querySelector(".delete-btn");
 
     li.dataset.id = task.id;
-    if (task.completed) li.classList.add("completed");
-
     checkbox.checked = task.completed;
     textEl.textContent = task.title;
     badgeEl.textContent = `Prioridad: ${task.priority}`;
     deleteBtn.setAttribute("aria-label", `Eliminar tarea "${task.title}"`);
 
+    applyCompletedStyles(li, textEl, task.completed);
+
     checkbox.addEventListener("change", () => {
       task.completed = checkbox.checked;
       saveTasks();
-      render();
+
+      if (currentFilter === "all") {
+        applyCompletedStyles(li, textEl, task.completed);
+        updateStats();
+      } else {
+        render();
+      }
     });
 
     deleteBtn.addEventListener("click", () => {
@@ -88,12 +113,12 @@ function render() {
     // Drag and Drop para reordenar
     li.addEventListener("dragstart", () => {
       draggedId = task.id;
-      li.classList.add("dragging");
+      li.classList.add("opacity-50");
     });
 
     li.addEventListener("dragend", () => {
       draggedId = null;
-      li.classList.remove("dragging");
+      li.classList.remove("opacity-50");
     });
 
     li.addEventListener("dragover", (e) => e.preventDefault());
@@ -114,6 +139,7 @@ function render() {
     taskList.appendChild(clone);
   }
 
+  updateFilterButtonsUI();
   updateStats();
 }
 
@@ -135,7 +161,7 @@ form.addEventListener("submit", (e) => {
 filterButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     currentFilter = btn.dataset.filter;
-    filterButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+    updateFilterButtonsUI();
     render();
   });
 });
