@@ -1,30 +1,64 @@
-const STORAGE_KEY = "taskflow_tasks_v1";
+import { getTasks, createTask, removeTask } from "./server/src/api/client.js";
+
 const MAX_TITLE_LENGTH = 100;
 const VALID_PRIORITIES = ["baja", "media", "alta"];
-const ACTIVE_FILTER_CLASSES = ["bg-blue-600", "text-white", "border-blue-600"];
-const INACTIVE_FILTER_CLASSES = ["bg-white", "text-slate-700", "border-slate-300"];
+const THEME_STORAGE_KEY = "taskflow_theme";
+
+const ACTIVE_FILTER_CLASSES = [
+  "bg-blue-600",
+  "dark:bg-blue-600",
+  "text-white",
+  "dark:text-white",
+  "border-blue-600",
+  "dark:border-blue-600"
+];
+
+const INACTIVE_FILTER_CLASSES = [
+  "bg-white",
+  "dark:bg-slate-900",
+  "text-slate-700",
+  "dark:text-slate-300",
+  "border-slate-300",
+  "dark:border-slate-700"
+];
+
 const FILTER_STATE_CLASSES = [
   "bg-slate-100",
+  "dark:bg-slate-800",
   "bg-white",
+  "dark:bg-slate-900",
   "bg-blue-600",
+  "dark:bg-blue-600",
   "text-white",
+  "dark:text-white",
   "text-slate-700",
+  "dark:text-slate-300",
   "text-slate-800",
+  "dark:text-slate-200",
   "border-blue-600",
-  "border-slate-300"
+  "dark:border-blue-600",
+  "border-slate-300",
+  "dark:border-slate-700"
 ];
 
 const form = document.getElementById("task-form");
 const titleInput = document.getElementById("task-title");
 const priorityInput = document.getElementById("task-priority");
+const submitBtn = form?.querySelector('button[type="submit"]');
 const formError = document.getElementById("form-error");
 const taskList = document.getElementById("task-list");
 const template = document.getElementById("task-template");
 const filterButtons = document.querySelectorAll("[data-filter]");
 
+const themeToggleBtn = document.getElementById("theme-toggle");
+const themeIcon = document.getElementById("theme-icon");
+const themeLabel = document.getElementById("theme-label");
+
 const statTotal = document.getElementById("stat-total");
 const statPending = document.getElementById("stat-pending");
 const statCompleted = document.getElementById("stat-completed");
+const statPercentage = document.getElementById("stat-percentage");
+const statProgressBar = document.getElementById("stat-progress-bar");
 
 /**
  * @typedef {Object} Task
@@ -34,19 +68,153 @@ const statCompleted = document.getElementById("stat-completed");
  * @property {boolean} completed - Indica si la tarea está completada.
  */
 
-let tasks = loadTasks();
+let tasks = [];
 let currentFilter = "all";
 let draggedId = null;
+let isLoading = false;
 
 /**
- * Genera un identificador único para una tarea.
- * @returns {string} UUID del navegador o un id basado en la fecha.
+ * Aplica o quita la clase `dark` en `<html>` y actualiza el botón de tema.
+ * @param {boolean} isDark
+ * @param {boolean} [persist=true]
+ * @returns {void}
  */
-function createId() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
+function applyTheme(isDark, persist = true) {
+  document.documentElement.classList.toggle("dark", isDark);
+
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
+    } catch {
+      // Ignorar si el almacenamiento está restringido
+    }
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  if (themeToggleBtn) {
+    themeToggleBtn.setAttribute("aria-pressed", String(isDark));
+  }
+  if (themeIcon) {
+    themeIcon.textContent = isDark ? "☀️" : "🌙";
+  }
+  if (themeLabel) {
+    themeLabel.textContent = isDark ? "Modo claro" : "Modo oscuro";
+  }
+}
+
+/**
+ * Inicializa el tema según preferencia guardada o preferencia automática del sistema.
+ * @returns {void}
+ */
+function initTheme() {
+  let savedTheme = null;
+  try {
+    savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    savedTheme = null;
+  }
+
+  const mediaQuery = window.matchMedia
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+
+  const initialDark = savedTheme ? savedTheme === "dark" : Boolean(mediaQuery?.matches);
+  applyTheme(initialDark, false);
+
+  mediaQuery?.addEventListener("change", (event) => {
+    let hasManualChoice = false;
+    try {
+      hasManualChoice = Boolean(localStorage.getItem(THEME_STORAGE_KEY));
+    } catch {
+      hasManualChoice = false;
+    }
+    if (!hasManualChoice) {
+      applyTheme(event.matches, false);
+    }
+  });
+
+  themeToggleBtn?.addEventListener("click", () => {
+    const nextDark = !document.documentElement.classList.contains("dark");
+    applyTheme(nextDark, true);
+  });
+}
+
+/**
+ * Obtiene o crea un contenedor visual para estados de red (carga / error).
+ * @returns {HTMLDivElement | null}
+ */
+function getNetworkBanner() {
+  let banner = document.getElementById("network-status");
+  if (!banner && taskList && taskList.parentNode) {
+    banner = document.createElement("div");
+    banner.id = "network-status";
+    banner.className = "mb-3 rounded border px-3 py-2 text-sm hidden";
+    banner.setAttribute("role", "status");
+    taskList.parentNode.insertBefore(banner, taskList);
+  }
+  return banner;
+}
+
+/**
+ * Actualiza el indicador visual de carga o error de red en la interfaz.
+ * @param {{ loading?: boolean, error?: string }} state
+ * @returns {void}
+ */
+function setNetworkState({ loading = false, error = "" } = {}) {
+  isLoading = loading;
+
+  if (submitBtn) {
+    submitBtn.disabled = loading;
+    submitBtn.classList.toggle("opacity-60", loading);
+    submitBtn.classList.toggle("cursor-not-allowed", loading);
+  }
+
+  const banner = getNetworkBanner();
+  if (!banner) return;
+
+  banner.classList.remove(
+    "hidden",
+    "bg-red-50",
+    "dark:bg-red-950/60",
+    "border-red-300",
+    "dark:border-red-800",
+    "text-red-700",
+    "dark:text-red-300",
+    "bg-blue-50",
+    "dark:bg-blue-950/60",
+    "border-blue-200",
+    "dark:border-blue-800",
+    "text-blue-700",
+    "dark:text-blue-300"
+  );
+
+  if (error) {
+    banner.textContent = error;
+    banner.classList.add(
+      "bg-red-50",
+      "dark:bg-red-950/60",
+      "border-red-300",
+      "dark:border-red-800",
+      "text-red-700",
+      "dark:text-red-300"
+    );
+    return;
+  }
+
+  if (loading) {
+    banner.textContent = "Cargando tareas desde el servidor...";
+    banner.classList.add(
+      "bg-blue-50",
+      "dark:bg-blue-950/60",
+      "border-blue-200",
+      "dark:border-blue-800",
+      "text-blue-700",
+      "dark:text-blue-300"
+    );
+    return;
+  }
+
+  banner.textContent = "";
+  banner.classList.add("hidden");
 }
 
 /**
@@ -79,10 +247,9 @@ function isDuplicateTitle(title) {
 
 /**
  * Valida el título y la prioridad antes de crear una tarea.
- * Rechaza títulos vacíos, repetidos o de más de 100 caracteres, y prioridades distintas de "baja", "media" o "alta".
  * @param {string} title - Título introducido en el formulario.
  * @param {string} priority - Prioridad seleccionada.
- * @returns {{ ok: true, title: string, priority: "baja" | "media" | "alta" } | { ok: false, message: string, field: "title" | "priority" }} Resultado de la validación.
+ * @returns {{ ok: true, title: string, priority: "baja" | "media" | "alta" } | { ok: false, message: string, field: "title" | "priority" }}
  */
 function validateTaskInput(title, priority) {
   const trimmed = typeof title === "string" ? title.trim() : "";
@@ -115,89 +282,8 @@ function validateTaskInput(title, priority) {
 }
 
 /**
- * Crea el objeto de una tarea a partir de datos ya validados.
- * @param {string} title - Título recortado, único y de 100 caracteres como máximo.
- * @param {"baja" | "media" | "alta"} priority - Prioridad permitida.
- * @returns {Task} Tarea nueva, pendiente de completar.
- */
-function createTaskObject(title, priority) {
-  return {
-    id: createId(),
-    title,
-    priority,
-    completed: false
-  };
-}
-
-/**
- * Conserva solo las tareas guardadas que cumplen las reglas de título y prioridad.
- * @param {unknown} rawTasks - Valor leído de LocalStorage.
- * @returns {Task[]} Lista saneada, sin títulos vacíos, repetidos, demasiado largos ni prioridades inválidas.
- */
-function sanitizeStoredTasks(rawTasks) {
-  if (!Array.isArray(rawTasks)) return [];
-
-  const seenTitles = new Set();
-  const clean = [];
-
-  for (const item of rawTasks) {
-    if (!item || typeof item !== "object") continue;
-
-    const title = "title" in item && typeof item.title === "string" ? item.title.trim() : "";
-    const priority = "priority" in item && typeof item.priority === "string" ? item.priority : "";
-    const id = "id" in item && typeof item.id === "string" ? item.id : "";
-    const completed = "completed" in item ? Boolean(item.completed) : false;
-
-    if (!title || title.length > MAX_TITLE_LENGTH || !isValidPriority(priority)) continue;
-
-    const key = normalizeTitle(title);
-    if (seenTitles.has(key)) continue;
-    seenTitles.add(key);
-
-    clean.push({
-      id: id || createId(),
-      title,
-      priority,
-      completed
-    });
-  }
-
-  return clean;
-}
-
-/**
- * Guarda el array de tareas en LocalStorage.
- * @returns {void}
- */
-function saveTasks() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
-}
-
-/**
- * Lee las tareas de LocalStorage y descarta las que no pasan la validación.
- * @returns {Task[]} Tareas persistidas y válidas. Un array vacío si no hay datos o el JSON es ilegible.
- */
-function loadTasks() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-
-    const parsed = JSON.parse(raw);
-    const clean = sanitizeStoredTasks(parsed);
-
-    if (JSON.stringify(parsed) !== JSON.stringify(clean)) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-    }
-
-    return clean;
-  } catch {
-    return [];
-  }
-}
-
-/**
  * Devuelve las tareas visibles según el filtro activo.
- * @returns {Task[]} Todas las tareas, solo las pendientes o solo las completadas.
+ * @returns {Task[]}
  */
 function getFilteredTasks() {
   if (currentFilter === "pending") return tasks.filter((task) => !task.completed);
@@ -206,31 +292,42 @@ function getFilteredTasks() {
 }
 
 /**
- * Actualiza los contadores de total, pendientes y completadas.
+ * Actualiza los contadores de total, pendientes, completadas y porcentaje.
  * @returns {void}
  */
 function updateStats() {
   const total = tasks.length;
   const completed = tasks.filter((task) => task.completed).length;
   const pending = total - completed;
+  const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   statTotal.textContent = String(total);
   statPending.textContent = String(pending);
   statCompleted.textContent = String(completed);
+
+  if (statPercentage) {
+    statPercentage.textContent = `${percentage}%`;
+  }
+  if (statProgressBar) {
+    statProgressBar.style.width = `${percentage}%`;
+  }
 }
 
 /**
  * Aplica o retira el estilo visual de una tarea completada.
- * @param {HTMLElement} li - Elemento de la lista.
- * @param {HTMLElement} textEl - Nodo que muestra el título.
- * @param {boolean} isCompleted - Estado completado de la tarea.
+ * @param {HTMLElement} li
+ * @param {HTMLElement} textEl
+ * @param {boolean} isCompleted
  * @returns {void}
  */
 function applyCompletedStyles(li, textEl, isCompleted) {
   li.classList.toggle("bg-slate-100", isCompleted);
+  li.classList.toggle("dark:bg-slate-800/40", isCompleted);
   textEl.classList.toggle("line-through", isCompleted);
   textEl.classList.toggle("text-slate-400", isCompleted);
+  textEl.classList.toggle("dark:text-slate-500", isCompleted);
   textEl.classList.toggle("text-slate-800", !isCompleted);
+  textEl.classList.toggle("dark:text-slate-200", !isCompleted);
 }
 
 /**
@@ -247,9 +344,9 @@ function updateFilterButtonsUI() {
 }
 
 /**
- * Mueve una tarea a la posición de otra, guarda el orden y vuelve a pintar la lista.
- * @param {string | null} fromId - Id de la tarea arrastrada.
- * @param {string} toId - Id de la tarea sobre la que se suelta.
+ * Reordena visualmente las tareas en memoria y vuelve a pintar la lista.
+ * @param {string | null} fromId
+ * @param {string} toId
  * @returns {void}
  */
 function reorderTasks(fromId, toId) {
@@ -261,23 +358,21 @@ function reorderTasks(fromId, toId) {
 
   const [moved] = tasks.splice(fromIndex, 1);
   tasks.splice(toIndex, 0, moved);
-  saveTasks();
   render();
 }
 
 /**
  * Enlaza completar, eliminar y reordenar sobre un elemento de la lista.
- * @param {HTMLLIElement} li - Elemento de la tarea.
- * @param {Task} task - Datos de la tarea.
- * @param {HTMLInputElement} checkbox - Casilla de completada.
- * @param {HTMLElement} textEl - Nodo del título.
- * @param {HTMLButtonElement} deleteBtn - Botón de eliminar.
+ * @param {HTMLLIElement} li
+ * @param {Task} task
+ * @param {HTMLInputElement} checkbox
+ * @param {HTMLElement} textEl
+ * @param {HTMLButtonElement} deleteBtn
  * @returns {void}
  */
 function bindTaskItem(li, task, checkbox, textEl, deleteBtn) {
   checkbox.addEventListener("change", () => {
     task.completed = checkbox.checked;
-    saveTasks();
 
     if (currentFilter === "all") {
       applyCompletedStyles(li, textEl, task.completed);
@@ -287,10 +382,21 @@ function bindTaskItem(li, task, checkbox, textEl, deleteBtn) {
     }
   });
 
-  deleteBtn.addEventListener("click", () => {
-    tasks = tasks.filter((item) => item.id !== task.id);
-    saveTasks();
-    render();
+  deleteBtn.addEventListener("click", async () => {
+    if (isLoading) return;
+    setNetworkState({ loading: true, error: "" });
+
+    try {
+      await removeTask(task.id);
+      tasks = tasks.filter((item) => item.id !== task.id);
+      setNetworkState({ loading: false, error: "" });
+      render();
+    } catch (err) {
+      setNetworkState({
+        loading: false,
+        error: err.message || "No se pudo eliminar la tarea en el servidor."
+      });
+    }
   });
 
   li.addEventListener("dragstart", () => {
@@ -329,13 +435,13 @@ function render() {
     const badgeEl = clone.querySelector(".task-badge");
     const deleteBtn = clone.querySelector(".delete-btn");
 
-    li.dataset.id = task.id;
-    checkbox.checked = task.completed;
+    li.dataset.id = String(task.id);
+    checkbox.checked = Boolean(task.completed);
     textEl.textContent = task.title;
     badgeEl.textContent = `Prioridad: ${task.priority}`;
     deleteBtn.setAttribute("aria-label", `Eliminar tarea "${task.title}"`);
 
-    applyCompletedStyles(li, textEl, task.completed);
+    applyCompletedStyles(li, textEl, Boolean(task.completed));
     bindTaskItem(li, task, checkbox, textEl, deleteBtn);
     taskList.appendChild(clone);
   }
@@ -345,9 +451,9 @@ function render() {
 }
 
 /**
- * Muestra un error de validación, o lo oculta si el mensaje está vacío.
- * @param {string} [message=""] - Texto del aviso.
- * @param {"title" | "priority"} [field] - Campo que recibe el foco y `aria-invalid`.
+ * Muestra un error de validación en el formulario, o lo oculta si está vacío.
+ * @param {string} [message=""]
+ * @param {"title" | "priority"} [field]
  * @returns {void}
  */
 function setFormError(message = "", field) {
@@ -366,12 +472,13 @@ function setFormError(message = "", field) {
 }
 
 /**
- * Crea una tarea si el formulario es válido y deja el formulario listo para la siguiente.
- * @param {SubmitEvent} event - Envío del formulario.
- * @returns {void}
+ * Crea una tarea en el backend si el formulario es válido y actualiza la UI.
+ * @param {SubmitEvent} event
+ * @returns {Promise<void>}
  */
-function handleSubmit(event) {
+async function handleSubmit(event) {
   event.preventDefault();
+  if (isLoading) return;
 
   const validation = validateTaskInput(titleInput.value, priorityInput.value);
   if (!validation.ok) {
@@ -380,24 +487,58 @@ function handleSubmit(event) {
   }
 
   setFormError("");
-  tasks.unshift(createTaskObject(validation.title, validation.priority));
-  saveTasks();
-  render();
+  setNetworkState({ loading: true, error: "" });
 
-  form.reset();
-  priorityInput.value = "media";
-  titleInput.focus();
+  try {
+    const createdTask = await createTask({
+      title: validation.title,
+      priority: validation.priority,
+      completed: false
+    });
+
+    tasks.unshift(createdTask);
+    setNetworkState({ loading: false, error: "" });
+    render();
+
+    form.reset();
+    priorityInput.value = "media";
+    titleInput.focus();
+  } catch (err) {
+    setNetworkState({ loading: false, error: "" });
+    setFormError(err.message || "Error al guardar la tarea en el servidor.", "title");
+  }
 }
 
 /**
  * Cambia el filtro activo y vuelve a pintar la lista.
- * @param {string} filter - "all", "pending" o "completed".
+ * @param {string} filter
  * @returns {void}
  */
 function setFilter(filter) {
   if (filter !== "all" && filter !== "pending" && filter !== "completed") return;
   currentFilter = filter;
   render();
+}
+
+/**
+ * Carga inicial de tareas desde el backend.
+ * @returns {Promise<void>}
+ */
+async function init() {
+  setNetworkState({ loading: true, error: "" });
+  try {
+    const remoteTasks = await getTasks();
+    tasks = Array.isArray(remoteTasks) ? remoteTasks.slice().reverse() : [];
+    setNetworkState({ loading: false, error: "" });
+    render();
+  } catch (err) {
+    tasks = [];
+    setNetworkState({
+      loading: false,
+      error: err.message || "No se pudo conectar con el servidor (http://localhost:3000)."
+    });
+    render();
+  }
 }
 
 form.addEventListener("submit", handleSubmit);
@@ -416,4 +557,5 @@ filterButtons.forEach((btn) => {
   });
 });
 
-render();
+initTheme();
+init();
