@@ -5,21 +5,91 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TaskFlow — Gestor de Tareas</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class"
+    };
+  </script>
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem("taskflow_theme");
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
+        document.documentElement.classList.add("dark");
+      }
+    })();
+  </script>
 </head>
-<body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
-  <header class="bg-white border-b border-slate-200 px-6 py-4 shadow-sm">
-    <div class="max-w-5xl mx-auto flex items-center justify-between">
-      <h1 class="text-xl font-bold tracking-tight text-slate-900">TaskFlow</h1>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased transition-colors">
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-5 shadow-sm transition-colors">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-3.5">
+          <div
+            class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md shadow-blue-600/25"
+            aria-hidden="true"
+          >
+            <svg class="h-8 w-8" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Letra T -->
+              <path
+                d="M6 15H18M12 15V31"
+                stroke="currentColor"
+                stroke-width="3.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <!-- Letra F -->
+              <path
+                d="M21 31V15H27M21 23H26"
+                stroke="currentColor"
+                stroke-width="3.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <!-- Check -->
+              <path
+                d="M27.5 11.5L30.5 14.5L37 5.5"
+                stroke="currentColor"
+                stroke-width="3.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+          <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-blue-600 via-indigo-600 to-sky-500 dark:from-blue-400 dark:via-indigo-400 dark:to-sky-400 bg-clip-text text-transparent">
+           <!-- Nombre de la aplicación -->
+            TaskFlow
+          </h1>
+        </div>
+        <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
+          <!-- Descripción de la aplicación -->
+          Organiza tus tareas diarias, asigna prioridades y sigue tu progreso en tiempo real.
+        </p>
+      </div>
+<!-- Modo oscuro/claro -->
+      <div class="self-start sm:self-center flex flex-col items-start sm:items-end gap-1.5">
+        <button
+          id="theme-toggle"
+          type="button"
+          aria-pressed="false"
+          aria-label="Cambiar modo oscuro"
+          class="inline-flex items-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
+        >
+          <span id="theme-icon" aria-hidden="true">🌙</span>
+          <span id="theme-label">Modo oscuro</span>
+        </button>
+        <span class="text-xs text-slate-400 dark:text-slate-500">by: Antonio G.</span>
+      </div>
     </div>
   </header>
 
-  <main class="max-w-5xl mx-auto px-4 py-6 flex flex-col md:flex-row gap-6">
-    <section aria-labelledby="form-title" class="flex-2 w-full md:w-2/3 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-      <h2 id="form-title" class="text-lg font-semibold text-slate-900 mb-4">Nueva tarea</h2>
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 py-6 flex flex-col md:flex-row gap-6">
+    <section aria-labelledby="form-title" class="flex-2 w-full md:w-2/3 bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
+      <h2 id="form-title" class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">Nueva tarea</h2>
 
       <form id="task-form" class="space-y-4">
         <div class="field flex flex-col gap-1.5">
-          <label for="task-title" class="text-sm font-medium text-slate-700">Título de la tarea</label>
+          <label for="task-title" class="text-sm font-medium text-slate-700 dark:text-slate-300">Título de la tarea</label>
           <input
             id="task-title"
             name="title"
@@ -27,17 +97,17 @@
             required
             aria-describedby="form-error"
             placeholder="Ej. Revisar contrato"
-            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
           />
         </div>
 
         <div class="field flex flex-col gap-1.5">
-          <label for="task-priority" class="text-sm font-medium text-slate-700">Prioridad</label>
+          <label for="task-priority" class="text-sm font-medium text-slate-700 dark:text-slate-300">Prioridad</label>
           <select
             id="task-priority"
             name="priority"
             aria-describedby="form-error"
-            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+            class="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
           >
             <option value="baja">Baja</option>
             <option value="media" selected>Media</option>
@@ -45,22 +115,22 @@
           </select>
         </div>
 
-        <p id="form-error" class="hidden text-sm font-medium text-red-600" role="alert"></p>
+        <p id="form-error" class="hidden text-sm font-medium text-red-600 dark:text-red-400" role="alert"></p>
 
         <button
           type="submit"
-          class="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition cursor-pointer"
+          class="inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 transition cursor-pointer"
         >
           Añadir tarea
         </button>
       </form>
 
-      <div class="filters flex flex-wrap gap-2 mt-6 pt-5 border-t border-slate-200" role="group" aria-label="Filtrar tareas">
+      <div class="filters flex flex-wrap gap-2 mt-6 pt-5 border-t border-slate-200 dark:border-slate-800" role="group" aria-label="Filtrar tareas">
         <button
           type="button"
           data-filter="all"
           aria-pressed="true"
-          class="rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
+          class="rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
         >
           Todas
         </button>
@@ -68,7 +138,7 @@
           type="button"
           data-filter="pending"
           aria-pressed="false"
-          class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
+          class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
         >
           Pendientes
         </button>
@@ -76,7 +146,7 @@
           type="button"
           data-filter="completed"
           aria-pressed="false"
-          class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
+          class="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition cursor-pointer"
         >
           Completadas
         </button>
@@ -85,41 +155,53 @@
       <ul id="task-list" class="task-list mt-4 space-y-2.5" aria-live="polite"></ul>
     </section>
 
-    <aside aria-labelledby="stats-title" class="stats-panel w-full md:w-1/3 h-fit bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-      <h2 id="stats-title" class="text-lg font-semibold text-slate-900 mb-4">Estadísticas</h2>
-      <div class="space-y-2.5 text-sm text-slate-700">
+    <aside aria-labelledby="stats-title" class="stats-panel w-full md:w-1/3 h-fit bg-white dark:bg-slate-900 p-6 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors">
+      <h2 id="stats-title" class="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">Estadísticas</h2>
+      <div class="space-y-2.5 text-sm text-slate-700 dark:text-slate-300">
         <p class="flex items-center justify-between">
           <span>Total:</span>
-          <strong id="stat-total" class="text-base font-semibold text-slate-900">0</strong>
+          <strong id="stat-total" class="text-base font-semibold text-slate-900 dark:text-slate-100">0</strong>
         </p>
         <p class="flex items-center justify-between">
           <span>Pendientes:</span>
-          <strong id="stat-pending" class="text-base font-semibold text-amber-600">0</strong>
+          <strong id="stat-pending" class="text-base font-semibold text-amber-600 dark:text-amber-400">0</strong>
         </p>
         <p class="flex items-center justify-between">
           <span>Completadas:</span>
-          <strong id="stat-completed" class="text-base font-semibold text-emerald-600">0</strong>
+          <strong id="stat-completed" class="text-base font-semibold text-emerald-600 dark:text-emerald-400">0</strong>
         </p>
+        <div class="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
+          <p class="flex items-center justify-between mb-1.5">
+            <span>Progreso completado:</span>
+            <strong id="stat-percentage" class="text-base font-semibold text-blue-600 dark:text-blue-400">0%</strong>
+          </p>
+          <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div
+              id="stat-progress-bar"
+              class="h-full w-0 rounded-full bg-blue-600 dark:bg-blue-500 transition-all duration-300"
+            ></div>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
 
   <template id="task-template">
     <li
-      class="task-item flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 hover:bg-white hover:shadow-sm transition"
+      class="task-item flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 p-3 hover:bg-white dark:hover:bg-slate-800 hover:shadow-sm transition"
       draggable="true"
     >
       <label class="task-check flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
         <input
           type="checkbox"
-          class="toggle-task h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-2 focus:ring-blue-500"
+          class="toggle-task h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-2 focus:ring-blue-500"
         />
-        <span class="task-text text-sm text-slate-800 truncate"></span>
+        <span class="task-text text-sm text-slate-800 dark:text-slate-200 truncate"></span>
       </label>
-      <span class="task-badge shrink-0 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-medium text-blue-800"></span>
+      <span class="task-badge shrink-0 rounded-full bg-blue-100 dark:bg-blue-950 px-2.5 py-0.5 text-xs font-medium text-blue-800 dark:text-blue-300"></span>
       <button
         type="button"
-        class="delete-btn shrink-0 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500 transition cursor-pointer"
+        class="delete-btn shrink-0 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/60 focus:outline-none focus:ring-2 focus:ring-red-500 transition cursor-pointer"
         aria-label="Eliminar tarea"
       >
         Eliminar
@@ -127,6 +209,6 @@
     </li>
   </template>
 
-  <script src="app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
